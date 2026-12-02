@@ -1,0 +1,21 @@
+{
+  "name": "DulceStock — Inventario de Caramelos y Golosinas",
+  "short_name": "DulceStock",
+  "description": "Gestión rápida de inventario, consulta de precios con cámara y control de gluten para tienda de caramelos.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF9F7",
+  "theme_color": "#E11D48",
+  "lang": "es-ES",
+  "categories": ["business", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
