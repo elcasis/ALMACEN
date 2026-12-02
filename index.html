@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#E11D48">
+  <meta name="description" content="Inventario rápido, consulta de precios con escáner y control de gluten para tienda de caramelos y golosinas.">
+
+  <!-- Configuración específica para iOS Safari / iPhone 11 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="DulceStock">
+  <!-- Evita que iOS convierta códigos EAN-13/EAN-8 en enlaces telefónicos -->
+  <meta name="format-detection" content="telephone=no">
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+
+  <title>DulceStock · Inventario y Precios</title>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Cabecera fija superior -->
+    <header class="top-bar">
+      <div class="brand">
+        <img src="./icon.svg" alt="" class="brand-logo" width="32" height="32">
+        <div>
+          <h1 class="brand-title">DulceStock</h1>
+          <p class="brand-subtitle" id="header-count">0 productos</p>
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-sm" id="btn-new-product" aria-label="Añadir nuevo producto">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <span>Nuevo</span>
+      </button>
+    </header>
+
+    <!-- Contenido principal SPA -->
+    <main class="main-content">
+      <!-- ==================== VISTA 1: CATÁLOGO ==================== -->
+      <section id="view-catalog" class="view is-active" aria-label="Catálogo de productos">
+        <div class="catalog-controls">
+          <div class="search-box">
+            <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
+              <path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <input
+              type="search"
+              id="search-input"
+              class="search-input"
+              placeholder="Buscar caramelo o código..."
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="search"
+              aria-label="Buscar producto por nombre o código de barras"
+            >
+            <button type="button" id="btn-clear-search" class="icon-clear" hidden aria-label="Limpiar búsqueda">✕</button>
+          </div>
+
+          <div class="filter-strip" role="tablist" aria-label="Filtros rápidos">
+            <button type="button" class="chip is-selected" data-filter="todos">Todos</button>
+            <button type="button" class="chip" data-filter="sin_gluten">Sin gluten</button>
+            <button type="button" class="chip" data-filter="con_gluten">Con gluten</button>
+            <button type="button" class="chip" data-filter="desconocido">Sin confirmar</button>
+            <button type="button" class="chip" data-filter="granel">A granel</button>
+          </div>
+
+          <div class="sort-row">
+            <span id="results-summary" class="results-summary">Mostrando 0 productos</span>
+            <label class="sort-control">
+              <span class="sr-only">Ordenar catálogo</span>
+              <select id="sort-select" class="sort-select">
+                <option value="nombre_asc">Nombre (A → Z)</option>
+                <option value="nombre_desc">Nombre (Z → A)</option>
+                <option value="precio_asc">Precio (menor a mayor)</option>
+                <option value="precio_desc">Precio (mayor a menor)</option>
+                <option value="recientes">Actualizados recientemente</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div id="catalog-list" class="catalog-list" aria-live="polite"></div>
+
+        <div id="catalog-empty" class="empty-state" hidden>
+          <div class="empty-icon" aria-hidden="true">🍬</div>
+          <h2 id="empty-title">Tu catálogo está vacío</h2>
+          <p id="empty-desc">Registra tus caramelos y golosinas o carga unos ejemplos para probar el escáner y la búsqueda al instante.</p>
+          <div class="empty-actions">
+            <button type="button" class="btn btn-primary" id="btn-empty-add">Añadir producto</button>
+            <button type="button" class="btn btn-secondary" id="btn-empty-demo">Cargar ejemplos</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VISTA 2: ESCÁNER ==================== -->
+      <section id="view-scanner" class="view" aria-label="Escáner de códigos de barras" hidden>
+        <div class="scanner-header-card">
+          <div>
+            <span class="scanner-mode-badge" id="scanner-mode-badge">Consulta rápida de precio</span>
+            <p class="scanner-hint" id="scanner-hint">Enfoca el código EAN-13, EAN-8, UPC o CODE-128 con la cámara trasera.</p>
+          </div>
+          <button type="button" id="btn-cancel-capture" class="btn btn-ghost btn-sm" hidden>Volver al formulario</button>
+        </div>
+
+        <div class="scanner-stage" id="scanner-stage">
+          <!-- Vídeo de respaldo explícito con playsinline para compatibilidad iOS WebKit -->
+          <video id="ios-preflight-video" playsinline webkit-playsinline muted autoplay hidden></video>
+
+          <!-- Contenedor donde html5-qrcode monta la cámara trasera -->
+          <div id="qr-reader" class="qr-reader"></div>
+
+          <!-- Guía visual superpuesta -->
+          <div class="scanner-overlay" id="scanner-overlay" aria-hidden="true">
+            <div class="scan-frame">
+              <span class="scan-laser"></span>
+            </div>
+          </div>
+
+          <div class="scanner-placeholder" id="scanner-placeholder">
+            <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true">
+              <path d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <path d="M7 9v6M10 9v6M13 9v6M17 9v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <p id="scanner-status-text">Pulsa para activar la cámara trasera</p>
+            <button type="button" class="btn btn-primary" id="btn-start-camera">Activar cámara</button>
+          </div>
+        </div>
+
+        <div class="scanner-toolbar">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-camera">Iniciar cámara</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-torch" hidden>Linterna: Off</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-sound" aria-pressed="true">Sonido: On</button>
+        </div>
+
+        <!-- Resultado inmediato del escaneo -->
+        <div id="scan-result-card" class="scan-result-card" hidden aria-live="assertive"></div>
+
+        <!-- Entrada manual por si el envoltorio brilla o está arrugado -->
+        <form id="manual-code-form" class="manual-code-card">
+          <label for="manual-code-input" class="field-label">¿Envoltorio arrugado o sin foco? Introduce el código manual:</label>
+          <div class="inline-input-row">
+            <input
+              type="text"
+              id="manual-code-input"
+              class="text-input"
+              inputmode="numeric"
+              placeholder="Ej. 8410076472106"
+              autocomplete="off"
+            >
+            <button type="submit" class="btn btn-primary">Buscar</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ==================== VISTA 3: RESPALDO Y AJUSTES ==================== -->
+      <section id="view-settings" class="view" aria-label="Copias de seguridad y estado" hidden>
+        <div class="stats-grid">
+          <article class="stat-card">
+            <span class="stat-value" id="stat-total">0</span>
+            <span class="stat-label">Total</span>
+          </article>
+          <article class="stat-card stat-green">
+            <span class="stat-value" id="stat-sin-gluten">0</span>
+            <span class="stat-label">Sin gluten</span>
+          </article>
+          <article class="stat-card stat-red">
+            <span class="stat-value" id="stat-con-gluten">0</span>
+            <span class="stat-label">Con gluten</span>
+          </article>
+          <article class="stat-card">
+            <span class="stat-value" id="stat-granel">0</span>
+            <span class="stat-label">A granel</span>
+          </article>
+        </div>
+
+        <div class="panel-card">
+          <h2 class="panel-title">Copia de seguridad (JSON)</h2>
+          <p class="panel-desc">
+            iOS Safari puede limpiar cachés tras semanas sin uso. Exporta tu catálogo en JSON periódicamente para conservarlo a salvo o pasarlo a otro dispositivo.
+          </p>
+
+          <div class="backup-meta" id="backup-meta">
+            <span>Última copia: <strong id="last-backup-label">Nunca</strong></span>
+            <span id="unsaved-backup-pill" class="pill-warning" hidden>Cambios sin exportar</span>
+          </div>
+
+          <div class="action-stack">
+            <button type="button" class="btn btn-primary btn-block" id="btn-export-json">
+              Exportar catálogo JSON
+            </button>
+            <button type="button" class="btn btn-secondary btn-block" id="btn-share-json" hidden>
+              Compartir JSON (AirDrop / WhatsApp / Archivos)
+            </button>
+          </div>
+
+          <hr class="divider">
+
+          <div class="import-section">
+            <label for="import-mode" class="field-label">Modo de importación</label>
+            <select id="import-mode" class="text-input">
+              <option value="merge">Combinar (actualiza existentes y añade nuevos)</option>
+              <option value="replace">Reemplazar todo el catálogo actual</option>
+            </select>
+
+            <input type="file" id="import-file-input" accept=".json,application/json" hidden>
+            <button type="button" class="btn btn-secondary btn-block" id="btn-import-json">
+              Importar catálogo JSON
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h2 class="panel-title">Almacenamiento y diagnóstico</h2>
+          <dl class="diag-list">
+            <div>
+              <dt>Motor activo</dt>
+              <dd id="diag-storage">Comprobando...</dd>
+            </div>
+            <div>
+              <dt>Persistencia navegador</dt>
+              <dd id="diag-persist">Comprobando...</dd>
+            </div>
+            <div>
+              <dt>Contexto seguro (HTTPS)</dt>
+              <dd id="diag-https">Comprobando...</dd>
+            </div>
+            <div>
+              <dt>Motor escáner</dt>
+              <dd id="diag-scanner">Comprobando...</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="panel-card">
+          <h2 class="panel-title">Utilidades</h2>
+          <div class="action-stack">
+            <button type="button" class="btn btn-secondary btn-block" id="btn-load-demo">
+              Cargar catálogo de ejemplo (10 productos)
+            </button>
+            <button type="button" class="btn btn-danger-outline btn-block" id="btn-wipe-catalog">
+              Vaciar todo el inventario
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-card ios-tip-card">
+          <h2 class="panel-title">Consejo para iPhone 11 (Safari)</h2>
+          <p class="panel-desc">
+            Abre esta URL en <strong>Safari</strong>, pulsa el botón <strong>Compartir</strong> y elige <strong>«Añadir a pantalla de inicio»</strong> para usarla a pantalla completa como una app nativa sin barra de direcciones.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Barra de navegación inferior (zona del pulgar) -->
+    <nav class="bottom-nav" aria-label="Navegación principal">
+      <button type="button" class="nav-item is-active" data-view="catalog" aria-current="page">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span>Catálogo</span>
+      </button>
+
+      <button type="button" class="nav-item nav-item-scan" data-view="scanner">
+        <span class="scan-fab">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+            <path d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M7 9v6M11 9v6M14 9v6M17 9v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span>Escanear</span>
+      </button>
+
+      <button type="button" class="nav-item" data-view="settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Respaldo</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODAL: DETALLE RÁPIDO ==================== -->
+  <div id="modal-detail" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="detail-name">
+    <div class="bottom-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="detail-top">
+        <span id="detail-gluten-badge" class="gluten-banner"></span>
+        <button type="button" class="icon-close" data-close-modal="modal-detail" aria-label="Cerrar">✕</button>
+      </div>
+
+      <h2 id="detail-name" class="detail-name"></h2>
+      <div id="detail-price" class="detail-price">0,00 €</div>
+
+      <dl class="detail-meta">
+        <div>
+          <dt>Código de barras</dt>
+          <dd id="detail-barcode">A granel (sin código)</dd>
+        </div>
+        <div>
+          <dt>Última actualización</dt>
+          <dd id="detail-updated">—</dd>
+        </div>
+      </dl>
+
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-primary" id="btn-detail-edit">Editar</button>
+        <button type="button" class="btn btn-danger-outline" id="btn-detail-delete">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CREAR / EDITAR PRODUCTO ==================== -->
+  <div id="modal-form" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="form-modal-title">
+    <div class="bottom-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2 id="form-modal-title">Nuevo producto</h2>
+        <button type="button" class="icon-close" data-close-modal="modal-form" aria-label="Cerrar formulario">✕</button>
+      </div>
+
+      <form id="product-form" novalidate>
+        <input type="hidden" id="field-id">
+
+        <div class="form-group">
+          <label for="field-nombre" class="field-label">Nombre del producto *</label>
+          <input
+            type="text"
+            id="field-nombre"
+            class="text-input"
+            required
+            maxlength="120"
+            placeholder="Ej. Nubes de fresa a granel"
+            autocomplete="off"
+          >
+        </div>
+
+        <div class="form-group">
+          <label for="field-precio" class="field-label">Precio (€) *</label>
+          <div class="price-input-wrap">
+            <input
+              type="text"
+              id="field-precio"
+              class="text-input price-input"
+              inputmode="decimal"
+              required
+              placeholder="0,00"
+              autocomplete="off"
+            >
+            <span class="price-suffix">€</span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="field-codigo" class="field-label">Código de barras (opcional)</label>
+          <div class="inline-input-row">
+            <input
+              type="text"
+              id="field-codigo"
+              class="text-input"
+              inputmode="numeric"
+              maxlength="64"
+              placeholder="Vacío si es a granel"
+              autocomplete="off"
+            >
+            <button type="button" class="btn btn-secondary" id="btn-scan-to-form" title="Escanear código con cámara">
+              📷 Escanear
+            </button>
+          </div>
+          <p class="field-help" id="barcode-duplicate-warning" hidden></p>
+        </div>
+
+        <fieldset class="form-group gluten-fieldset">
+          <legend class="field-label">Información sobre gluten *</legend>
+          <div class="segmented-control">
+            <label class="seg-option seg-green">
+              <input type="radio" name="gluten" value="sin_gluten">
+              <span>✓ Sin gluten</span>
+            </label>
+            <label class="seg-option seg-red">
+              <input type="radio" name="gluten" value="con_gluten">
+              <span>⚠ Con gluten</span>
+            </label>
+            <label class="seg-option seg-neutral">
+              <input type="radio" name="gluten" value="desconocido" checked>
+              <span>? Sin confirmar</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="sheet-actions">
+          <button type="submit" class="btn btn-primary btn-block" id="btn-save-product">Guardar producto</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Contenedor de notificaciones toast -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Librería html5-qrcode desde jsDelivr con respaldo automático en unpkg -->
+  <script
+    src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"
+    onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';"
+  ></script>
+  <script src="./app.js"></script>
+</body>
+</html>
